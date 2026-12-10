@@ -1,0 +1,58 @@
+name: Build and test snap
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build snap
+        uses: snapcore/action-build@v1
+        id: snapcraft
+      - name: Review snap
+        uses: diddlesnaps/snapcraft-review-action@v1
+        with:
+          snap: ${{ steps.snapcraft.outputs.snap }}
+          isClassic: 'false'
+      - name: Install strict snap and desktop test dependencies
+        env:
+          SNAP_FILE: ${{ steps.snapcraft.outputs.snap }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox xdotool python3-pil dbus-user-session pulseaudio pulseaudio-utils
+          sudo snap install --dangerous "$SNAP_FILE"
+          snap connections sfxr
+          test "$(snap list sfxr | awk 'NR == 2 {print $2}')" = 1.2.1
+      - name: Generate sound, capture playback, export WAV and reopen
+        run: |
+          mkdir -p test-results
+          # snap-confine needs the real user bus to create its systemd scope.
+          # A private dbus-run-session bus has no user service manager.
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          test -S "$XDG_RUNTIME_DIR/bus"
+          systemctl --user start dbus.service
+          pulseaudio --start --exit-idle-time=-1
+          xvfb-run -a -s '-screen 0 1280x900x24 -ac' sh -eu -c '
+            openbox > test-results/window-manager.log 2>&1 &
+            wm=$!
+            trap "kill $wm || true" EXIT
+            python3 scripts/installed-test.py -- snap run sfxr
+          '
+      - name: Retain artifact and test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snap-amd64
+          path: |
+            ${{ steps.snapcraft.outputs.snap }}
+            test-results/
+            /home/runner/.local/state/snapcraft/log/
+          if-no-files-found: warn
