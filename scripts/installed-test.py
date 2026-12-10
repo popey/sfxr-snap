@@ -76,6 +76,15 @@ def main():
     evidence = Path('test-results').resolve()
     evidence.mkdir(exist_ok=True)
     result = {'command': command, 'passed': False, 'checks': [], 'wav': {}}
+    # Sfxr opens quickly; wait until Openbox advertises activation support.
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        wm = subprocess.run(['xprop', '-root', '_NET_SUPPORTED'], text=True, capture_output=True)
+        if wm.returncode == 0 and '_NET_ACTIVE_WINDOW' in wm.stdout:
+            break
+        time.sleep(0.1)
+    else:
+        raise AssertionError('X11 window manager did not become ready')
     sink = 'sfxr_test_' + str(os.getpid())
     module = call('pactl', 'load-module', 'module-null-sink', 'sink_name='+sink, 'rate=44100', 'channels=1')
     try:

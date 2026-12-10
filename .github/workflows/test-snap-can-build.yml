@@ -26,7 +26,7 @@ jobs:
           SNAP_FILE: ${{ steps.snapcraft.outputs.snap }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb openbox xdotool python3-pil dbus-user-session pulseaudio pulseaudio-utils
+          sudo apt-get install -y xvfb openbox xdotool x11-utils python3-pil dbus-user-session pulseaudio pulseaudio-utils
           sudo snap install --dangerous "$SNAP_FILE"
           snap connections sfxr
           test "$(snap list sfxr | awk 'NR == 2 {print $2}')" = 1.2.1
