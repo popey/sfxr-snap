@@ -10,7 +10,8 @@
 The core24 recipe pins the same upstream fork commit as legacy edge revision 46.
 It builds with CMake, the current GNOME extension and Ubuntu's SDL 1.2 compatibility
 library. The small source patch clears the full audio buffer after a sound ends
-and writes correct WAV sample counts and RIFF padding at 22050 Hz/8 bit.
+and writes correct WAV sample counts at every export rate, with RIFF padding
+for odd-sized 8-bit data.
 
 CI builds, runs the audio-tail regression, reviews and strictly installs the snap.
 On isolated X11, `scripts/installed-test.py -- snap run sfxr` captures preset

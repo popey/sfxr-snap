@@ -2,7 +2,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <new>
-#include <cassert>
+#include <cstdio>
+static void require(bool ok, const char* message) {
+    if (!ok) { std::fprintf(stderr, "%s\n", message); std::abort(); }
+}
 void* operator new[](std::size_t size) {
     void* p = std::malloc(size);
     if (!p) throw std::bad_alloc();
@@ -12,17 +15,28 @@ void* operator new[](std::size_t size) {
 }
 void operator delete[](void* p) noexcept { std::free(p); }
 #include "main.cpp"
-int main() {
+static void check_tail(int remaining) {
     ResetParams();
     PlaySample();
     mute_stream = false;
     env_stage = 2;
-    env_time = env_length[2];
+    require(env_length[2] > remaining, "decay envelope too short for fixture");
+    env_time = env_length[2] - remaining;
     Sint16 output[512];
     std::memset(output, 0x7f, sizeof(output));
     SDLAudioCallback(NULL, reinterpret_cast<Uint8*>(output), sizeof(output));
-    assert(!playing_sample);
-    for (int i = 1; i < 512; ++i) assert(output[i] == 0);
+    require(!playing_sample, "sound did not finish inside buffer");
+    if (remaining) {
+        bool audible = false;
+        for (int i = 0; i < remaining; ++i) audible |= output[i] != 0;
+        require(audible, "fixture did not write audio before finishing");
+    }
+    for (int i = remaining + 1; i < 512; ++i)
+        require(output[i] == 0, "unwritten buffer tail is not silent");
     SDLAudioCallback(NULL, reinterpret_cast<Uint8*>(output), sizeof(output));
-    for (int i = 0; i < 512; ++i) assert(output[i] == 0);
+    for (int i = 0; i < 512; ++i) require(output[i] == 0, "idle callback is not silent");
+}
+int main() {
+    check_tail(0);
+    check_tail(64);
 }
