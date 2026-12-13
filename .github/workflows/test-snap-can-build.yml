@@ -1,0 +1,62 @@
+name: Build and test snap
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Test export and cleanup helpers
+        run: |
+          python3 -m unittest discover -s tests
+          python3 -O -m unittest discover -s tests
+      - name: Build snap
+        uses: canonical/action-build@3bdaa03e1ba6bf59a65f84a751d943d549a54e79 # v1
+        id: snapcraft
+      - name: Review snap
+        uses: diddlesnaps/snapcraft-review-action@40554b42331cf84dab19ef98c382620427f13482 # v1.3.1
+        with:
+          snap: ${{ steps.snapcraft.outputs.snap }}
+          isClassic: 'false'
+      - name: Install strict snap and desktop test dependencies
+        env:
+          SNAP_FILE: ${{ steps.snapcraft.outputs.snap }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox xdotool x11-utils python3-pil dbus-user-session pulseaudio pulseaudio-utils
+          sudo snap install --dangerous "$SNAP_FILE"
+          snap connections sfxr
+          test "$(snap list sfxr | awk 'NR == 2 {print $2}')" = 1.2.1
+      - name: Generate sound, capture playback, export WAV and reopen
+        run: |
+          mkdir -p test-results
+          # snap-confine needs the real user bus to create its systemd scope.
+          # A private dbus-run-session bus has no user service manager.
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          test -S "$XDG_RUNTIME_DIR/bus"
+          systemctl --user start dbus.service
+          pulseaudio --start --exit-idle-time=-1
+          xvfb-run -a -s '-screen 0 1280x900x24 -ac' sh -eu -c '
+            openbox > test-results/window-manager.log 2>&1 &
+            wm=$!
+            trap "kill $wm || true" EXIT
+            python3 -O scripts/installed-test.py -- snap run sfxr
+          '
+      - name: Retain artifact and test evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: snap-amd64
+          path: |
+            ${{ steps.snapcraft.outputs.snap }}
+            test-results/
+            /home/runner/.local/state/snapcraft/log/
+          if-no-files-found: warn

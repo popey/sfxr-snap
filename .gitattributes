@@ -1,0 +1,2 @@
+# Unified-diff context and the pinned source's CRLF must remain byte-exact.
+snap/local/*.patch -text -whitespace

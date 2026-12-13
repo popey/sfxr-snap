@@ -1,0 +1,37 @@
+--- a/sfxr/source/main.cpp
++++ b/sfxr/source/main.cpp
+@@ -530,8 +530,8 @@
+ 					fwrite(&isample, 1, 1, file);
+ 				}
+ 				filesample=0.0f;
++				file_sampleswritten++;
+ 			}
+-			file_sampleswritten++;
+ 		}
+ 	}
+ }
+@@ -546,7 +546,7 @@
+ 	{
+ 		unsigned int l = len/2;
+ 		float* fbuf = new float[l];
+-		memset(fbuf, 0, sizeof(fbuf));
++		memset(fbuf, 0, l * sizeof(*fbuf));
+ 		SynthSample(l, fbuf, NULL);
+ 		while (l--)
+ 		{
+@@ -604,10 +604,14 @@
+ 		SynthSample(256, NULL, foutput);
+ 	mute_stream=false;
+ 
++	// RIFF chunks require padding to an even byte count.
++	unsigned int padding=(file_sampleswritten*wav_bits/8)&1;
++	if(padding) fputc(0, foutput);
++
+ 	// seek back to header and write size info
+ 	fseek(foutput, 4, SEEK_SET);
+ 	dword=0;
+-	dword=foutstream_datasize-4+file_sampleswritten*wav_bits/8;
++	dword=foutstream_datasize-4+file_sampleswritten*wav_bits/8+padding;
+ 	fwrite(&dword, 1, 4, foutput); // remaining file size
+ 	fseek(foutput, foutstream_datasize, SEEK_SET);
+ 	dword=file_sampleswritten*wav_bits/8;
